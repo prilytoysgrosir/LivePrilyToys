@@ -1,4 +1,3 @@
-
 name: Build Prily Toys LIVE APK
 
 on:
@@ -16,9 +15,18 @@ jobs:
 
       - name: Extract project
         run: |
-          mkdir project
-          unzip -q PrilyToysLIVE_Android_Project_v0.1.zip -d project
-          PROJECT_DIR=$(find project -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          mkdir -p project
+          ARCHIVE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
+          if [ -z "$ARCHIVE" ]; then
+            echo "File ZIP project tidak ditemukan"
+            exit 1
+          fi
+          unzip -q "$ARCHIVE" -d project
+          PROJECT_DIR=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit | xargs dirname)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "File settings.gradle tidak ditemukan"
+            exit 1
+          fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
       - name: Setup Java
@@ -32,6 +40,19 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Fix Java compatibility
+        run: |
+          cd "$PROJECT_DIR"
+          if [ -f app/build.gradle ]; then
+            sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' app/build.gradle
+          fi
+          if [ -f app/build.gradle.kts ]; then
+            sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' app/build.gradle.kts
+          fi
+
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
@@ -42,3 +63,4 @@ jobs:
         with:
           name: PrilyToysLIVE-APK
           path: project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
